@@ -20,13 +20,15 @@ The app stops at startup with a list of names if an environment variable is miss
 ## Demo logins
 
 `npm run db:seed` creates these fictional users. On your own PC the password is `Demo@12345`.
-For any other database, set `SEED_PASSWORD` first. Running it again resets these accounts.
+For any other database, set `SEED_PASSWORD` first. Running it again resets these accounts and logs them out.
+It also adds five patients and, when there are no visits yet, one week of visits for the dashboard.
 
 | Role | Email |
 | --- | --- |
 | Admin | admin@healthcare.test |
 | Receptionist | reception@healthcare.test |
-| Doctor | doctor@healthcare.test |
+| Doctor (general medicine, Dhanmondi) | doctor@healthcare.test |
+| Doctor (cardiology, Uttara) | cardiology@healthcare.test |
 | Lab technician | technician@healthcare.test |
 | Lab reviewer | reviewer@healthcare.test |
 | Patient | patient@healthcare.test |

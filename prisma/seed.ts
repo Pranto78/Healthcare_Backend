@@ -1,6 +1,7 @@
 import 'dotenv/config';
 import { PrismaPg } from '@prisma/adapter-pg';
 import bcrypt from 'bcryptjs';
+import { localDate, zonedTime } from '../src/common/time.js';
 import { PrismaClient, type Role } from '../src/generated/prisma/client.js';
 
 // Fictional demo data. Running it again resets the demo accounts to this state.
@@ -105,6 +106,14 @@ const patients = [
   },
 ] as const;
 
+const ZONE = 'Asia/Dhaka';
+const MINUTE = 60_000;
+// Visits per day for the last 6 days, oldest first, in the order of `doctors`.
+const pastWeek = [
+  [3, 5, 4, 2, 5, 4],
+  [2, 3, 2, 4, 3, 3],
+];
+
 const url = process.env.DATABASE_URL;
 if (!url) throw new Error('DATABASE_URL is missing');
 
@@ -185,6 +194,54 @@ try {
       await tx.patient.create({
         data: { ...data, userId, dateOfBirth: new Date(dateOfBirth) },
       });
+    }
+
+    // One week of visits for the dashboard, only while there are none at all.
+    if (await tx.appointment.count()) return;
+    const people = await tx.patient.findMany({ orderBy: { number: 'asc' } });
+    const now = Date.now();
+    for (const [index, { email, branch, slotMinutes }] of doctors.entries()) {
+      const { id: doctorId } = await tx.doctor.findUniqueOrThrow({
+        where: { userId: userIds.get(email)! },
+      });
+      const visit = (date: string, startMinute: number, person: number) => {
+        const startsAt = zonedTime(date, startMinute, ZONE);
+        return {
+          doctorId,
+          branchId: branchIds.get(branch)!,
+          patientId: people[person % people.length].id,
+          startsAt,
+          endsAt: new Date(startsAt.getTime() + slotMinutes * MINUTE),
+          serial: (startMinute - 8 * 60) / slotMinutes + 1,
+        };
+      };
+      // The doctors work at different hours, so no patient is in two places.
+      const opens = index === 0 ? 10 * 60 : 15 * 60;
+      const past = pastWeek[index].flatMap((count, day) => {
+        const date = localDate(new Date(now - (6 - day) * 1440 * MINUTE), ZONE);
+        return Array.from({ length: count }, (_, turn) => {
+          const row = visit(date, opens + turn * slotMinutes, day + turn);
+          if (turn === 3) return { ...row, status: 'NO_SHOW' as const };
+          return {
+            ...row,
+            status: 'COMPLETED' as const,
+            calledAt: row.startsAt,
+            completedAt: new Date(row.endsAt.getTime() - 2 * MINUTE),
+          };
+        });
+      });
+      // Three visits later today, ready to be checked in.
+      const today = localDate(new Date(now), ZONE);
+      const minuteNow =
+        (now - zonedTime(today, 0, ZONE).getTime()) / MINUTE + 30;
+      const first = Math.max(8 * 60, Math.ceil(minuteNow / 60) * 60);
+      const later =
+        index === 0 && first + 3 * slotMinutes <= 22 * 60
+          ? [0, 1, 2].map((turn) =>
+              visit(today, first + turn * slotMinutes, turn),
+            )
+          : [];
+      await tx.appointment.createMany({ data: [...past, ...later] });
     }
   });
   console.log(`Seeded ${branches.length} branches and ${users.length} users:`);
