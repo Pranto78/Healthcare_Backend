@@ -84,6 +84,11 @@ describe('App (e2e)', () => {
     });
   });
 
+  it('answers on the front page', async () => {
+    const { body } = await request(app.getHttpServer()).get('/').expect(200);
+    expect(body).toMatchObject({ health: '/api/health' });
+  });
+
   it('keeps a specific error code', async () => {
     const res = await request(app.getHttpServer()).get('/api/test/conflict');
     expect(res.body).toMatchObject({

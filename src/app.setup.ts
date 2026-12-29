@@ -54,6 +54,11 @@ export function setupApp(app: INestApplication) {
     res.setHeader('Cache-Control', 'no-store');
     next();
   });
+  // The front page of the backend address, so it does not look broken.
+  app.use((req: Request, res: Response, next: NextFunction) => {
+    if (req.path !== '/') return next();
+    res.json({ name: 'Healthcare API', health: '/api/health', docs: '/docs' });
+  });
   app.enableCors({
     origin: [config.get('APP_ORIGIN', { infer: true })],
     credentials: true,
