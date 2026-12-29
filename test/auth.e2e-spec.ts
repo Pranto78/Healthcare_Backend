@@ -39,12 +39,14 @@ describe('Login, roles and audit (e2e)', () => {
     path: string,
     body?: object,
     cookie = '',
-  ) =>
-    request(app.getHttpServer())
-      [method](`/api${path}`)
+  ) => {
+    const agent = request(app.getHttpServer());
+    const url = `/api${path}`;
+    return (method === 'post' ? agent.post(url) : agent.patch(url))
       .set('Origin', ORIGIN)
       .set('Cookie', cookie)
       .send(body);
+  };
   const login = (email: string, password = PASSWORD) =>
     send('post', '/auth/login', { email, password });
   const cookieOf = (res: request.Response) =>
