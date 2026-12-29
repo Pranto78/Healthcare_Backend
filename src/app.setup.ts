@@ -1,0 +1,40 @@
+import { type INestApplication, ValidationPipe } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
+import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
+import cookieParser from 'cookie-parser';
+import helmet from 'helmet';
+import { ErrorFilter } from './common/error.filter.js';
+import { requestId } from './common/request-id.js';
+import type { Env } from './config/env.js';
+
+/** Shared by main.ts and the tests, so both run the same app. */
+export function setupApp(app: INestApplication) {
+  const config = app.get<ConfigService<Env, true>>(ConfigService);
+
+  app.use(requestId);
+  app.use(helmet({ frameguard: { action: 'deny' } }));
+  app.use(cookieParser());
+  app.enableCors({
+    origin: [config.get('APP_ORIGIN', { infer: true })],
+    credentials: true,
+  });
+  app.setGlobalPrefix('api');
+  app.useGlobalPipes(
+    new ValidationPipe({
+      whitelist: true,
+      forbidNonWhitelisted: true,
+      transform: true,
+    }),
+  );
+  app.useGlobalFilters(new ErrorFilter());
+  app.enableShutdownHooks();
+
+  const document = SwaggerModule.createDocument(
+    app,
+    new DocumentBuilder()
+      .setTitle('Healthcare & Diagnostic Center API')
+      .setVersion('0.1')
+      .build(),
+  );
+  SwaggerModule.setup('docs', app, document);
+}
