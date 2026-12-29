@@ -45,7 +45,29 @@ export class ErrorFilter implements ExceptionFilter {
   }
 }
 
+/** Express reports broken JSON or a body that is too large in its own way. */
+function isBadBody(error: unknown): error is { statusCode: number } {
+  if (!(error instanceof Error) || error instanceof HttpException) return false;
+  const { statusCode, type } = error as {
+    statusCode?: unknown;
+    type?: unknown;
+  };
+  return (
+    typeof statusCode === 'number' &&
+    statusCode >= 400 &&
+    statusCode < 500 &&
+    typeof type === 'string'
+  );
+}
+
 function describe(error: unknown): Omit<ErrorBody, 'requestId'> {
+  if (isBadBody(error)) {
+    return {
+      statusCode: error.statusCode,
+      code: HttpStatus[error.statusCode] ?? 'BAD_REQUEST',
+      message: 'The request body could not be read.',
+    };
+  }
   if (!(error instanceof HttpException)) {
     return {
       statusCode: HttpStatus.INTERNAL_SERVER_ERROR,

@@ -12,6 +12,7 @@ import request from 'supertest';
 import type { App } from 'supertest/types.js';
 import { AppModule } from '../src/app.module.js';
 import { setupApp } from '../src/app.setup.js';
+import { Public } from '../src/common/auth.decorators.js';
 import { PrismaService } from '../src/prisma/prisma.service.js';
 
 class NameDto {
@@ -19,6 +20,7 @@ class NameDto {
   name!: string;
 }
 
+@Public()
 @Controller('test')
 class TestController {
   @Get('crash')
@@ -99,12 +101,22 @@ describe('App (e2e)', () => {
   it('refuses unknown fields', async () => {
     const res = await request(app.getHttpServer())
       .post('/api/test/name')
+      .set('Origin', 'http://localhost:3000')
       .send({ name: 'A', role: 'ADMIN' });
     expect(res.body).toMatchObject({
       statusCode: 400,
       code: 'VALIDATION_ERROR',
     });
     expect(res.body.message).toContain('role');
+  });
+
+  it('answers 400 to broken JSON', async () => {
+    const res = await request(app.getHttpServer())
+      .post('/api/test/name')
+      .set('Origin', 'http://localhost:3000')
+      .set('Content-Type', 'application/json')
+      .send('{"name":');
+    expect(res.body).toMatchObject({ statusCode: 400, code: 'BAD_REQUEST' });
   });
 
   it('allows only our own frontend through CORS', async () => {

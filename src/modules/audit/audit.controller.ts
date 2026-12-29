@@ -18,13 +18,14 @@ export class AuditController {
         include: {
           actor: { select: { id: true, fullName: true, role: true } },
         },
+        omit: { actorId: true },
         orderBy: { id: 'desc' },
         ...toSkipTake(query),
       }),
       this.prisma.auditLog.count(),
     ]);
     // JSON has no BigInt, so the ID travels as text.
-    const items = rows.map(({ actorId: _, ...row }) => ({
+    const items = rows.map((row) => ({
       ...row,
       id: row.id.toString(),
     }));
