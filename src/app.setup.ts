@@ -4,7 +4,21 @@ import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
 import type { NestExpressApplication } from '@nestjs/platform-express';
 import cookieParser from 'cookie-parser';
 import type { NextFunction, Request, Response } from 'express';
-import helmet from 'helmet';
+import {
+  contentSecurityPolicy,
+  crossOriginOpenerPolicy,
+  crossOriginResourcePolicy,
+  originAgentCluster,
+  referrerPolicy,
+  strictTransportSecurity,
+  xContentTypeOptions,
+  xDnsPrefetchControl,
+  xDownloadOptions,
+  xFrameOptions,
+  xPermittedCrossDomainPolicies,
+  xPoweredBy,
+  xXssProtection,
+} from 'helmet';
 import { ErrorFilter } from './common/error.filter.js';
 import { requestId } from './common/request-id.js';
 import type { Env } from './config/env.js';
@@ -14,7 +28,22 @@ export function setupApp(app: INestApplication) {
   const config = app.get<ConfigService<Env, true>>(ConfigService);
 
   app.use(requestId);
-  app.use(helmet({ frameguard: { action: 'deny' } }));
+  // The same headers as helmet(). Vercel's compiler refuses its default import.
+  app.use(
+    contentSecurityPolicy(),
+    crossOriginOpenerPolicy(),
+    crossOriginResourcePolicy(),
+    originAgentCluster(),
+    referrerPolicy(),
+    strictTransportSecurity(),
+    xContentTypeOptions(),
+    xDnsPrefetchControl(),
+    xDownloadOptions(),
+    xFrameOptions({ action: 'deny' }),
+    xPermittedCrossDomainPolicies(),
+    xPoweredBy(),
+    xXssProtection(),
+  );
   app.use(cookieParser());
   (app as NestExpressApplication).useBodyParser('raw', {
     type: 'application/octet-stream',
