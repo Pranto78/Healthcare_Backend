@@ -13,6 +13,8 @@ export class PrismaService extends PrismaClient implements OnModuleDestroy {
         // Neon's free tier sleeps when idle and needs a moment to wake up.
         connectionTimeoutMillis: 10_000,
       }),
+      // Bookings for one doctor wait for each other, so allow for a short line.
+      transactionOptions: { maxWait: 10_000, timeout: 15_000 },
     });
   }
 

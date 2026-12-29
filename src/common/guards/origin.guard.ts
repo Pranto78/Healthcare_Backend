@@ -6,7 +6,9 @@ import {
   UnsupportedMediaTypeException,
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
+import { Reflector } from '@nestjs/core';
 import type { Request } from 'express';
+import { RAW_UPLOAD } from '../auth.decorators.js';
 import type { Env } from '../../config/env.js';
 
 const READ_ONLY = new Set(['GET', 'HEAD', 'OPTIONS']);
@@ -19,7 +21,10 @@ const READ_ONLY = new Set(['GET', 'HEAD', 'OPTIONS']);
 export class OriginGuard implements CanActivate {
   private readonly origin: string;
 
-  constructor(config: ConfigService<Env, true>) {
+  constructor(
+    config: ConfigService<Env, true>,
+    private readonly reflector: Reflector,
+  ) {
     this.origin = config.get('APP_ORIGIN', { infer: true });
   }
 
@@ -33,10 +38,15 @@ export class OriginGuard implements CanActivate {
         message: 'This request did not come from our website.',
       });
     }
-    if (req.headers['content-type'] && !req.is('application/json')) {
+    const isUpload = this.reflector.get<boolean>(
+      RAW_UPLOAD,
+      context.getHandler(),
+    );
+    const type = isUpload ? 'application/octet-stream' : 'application/json';
+    if (req.headers['content-type'] && !req.is(type)) {
       throw new UnsupportedMediaTypeException({
-        code: 'JSON_ONLY',
-        message: 'Send the request body as JSON.',
+        code: 'WRONG_BODY_TYPE',
+        message: `Send the request body as ${type}.`,
       });
     }
     return true;

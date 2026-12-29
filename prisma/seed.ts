@@ -30,6 +30,11 @@ const users: {
     role: 'DOCTOR',
   },
   {
+    email: 'cardiology@healthcare.test',
+    fullName: 'Dr. Arif Hossain',
+    role: 'DOCTOR',
+  },
+  {
     email: 'technician@healthcare.test',
     fullName: 'Tanvir Alam',
     role: 'LAB_TECHNICIAN',
@@ -47,6 +52,58 @@ const users: {
     role: 'PATIENT',
   },
 ];
+
+// Every day from 8:00 to 22:00, so the demo has free slots whenever it is tried.
+const doctors = [
+  {
+    email: 'doctor@healthcare.test',
+    specialty: 'General medicine',
+    feeMinor: 80_000,
+    slotMinutes: 15,
+    branch: 'Dhanmondi Branch',
+  },
+  {
+    email: 'cardiology@healthcare.test',
+    specialty: 'Cardiology',
+    feeMinor: 150_000,
+    slotMinutes: 20,
+    branch: 'Uttara Branch',
+  },
+];
+
+const patients = [
+  {
+    fullName: 'Imran Chowdhury',
+    phone: '01700000001',
+    dateOfBirth: '1990-04-12',
+    sex: 'MALE',
+    login: 'patient@healthcare.test',
+  },
+  {
+    fullName: 'Farzana Akter',
+    phone: '01700000002',
+    dateOfBirth: '1984-11-03',
+    sex: 'FEMALE',
+  },
+  {
+    fullName: 'Kamal Uddin',
+    phone: '01700000003',
+    dateOfBirth: '1961-07-25',
+    sex: 'MALE',
+  },
+  {
+    fullName: 'Sadia Islam',
+    phone: '01700000004',
+    dateOfBirth: '2001-02-18',
+    sex: 'FEMALE',
+  },
+  {
+    fullName: 'Jamal Mia',
+    phone: '01700000005',
+    dateOfBirth: '1975-09-30',
+    sex: 'MALE',
+  },
+] as const;
 
 const url = process.env.DATABASE_URL;
 if (!url) throw new Error('DATABASE_URL is missing');
@@ -77,6 +134,7 @@ try {
       });
       branchIds.set(branch.name, id);
     }
+    const userIds = new Map<string, string>();
     for (const { branch, ...user } of users) {
       const data = {
         ...user,
@@ -92,6 +150,41 @@ try {
       });
       // Same rule as the app: a new password ends every session.
       await tx.session.deleteMany({ where: { userId: id } });
+      userIds.set(user.email, id);
+    }
+
+    for (const { email, branch, slotMinutes, ...data } of doctors) {
+      const userId = userIds.get(email)!;
+      const { id: doctorId } = await tx.doctor.upsert({
+        where: { userId },
+        create: { userId, ...data },
+        update: data,
+      });
+      // Hours that were changed by hand stay as they are.
+      if (await tx.schedule.count({ where: { doctorId } })) continue;
+      await tx.schedule.createMany({
+        data: Array.from({ length: 7 }, (_, weekday) => ({
+          doctorId,
+          branchId: branchIds.get(branch)!,
+          weekday,
+          startMinute: 8 * 60,
+          endMinute: 22 * 60,
+          slotMinutes,
+        })),
+      });
+    }
+
+    for (const { dateOfBirth, ...patient } of patients) {
+      const { login, ...data } = { login: undefined, ...patient };
+      const { fullName, phone } = data;
+      if (await tx.patient.findFirst({ where: { fullName, phone } })) continue;
+      const userId = login && userIds.get(login);
+      if (userId && (await tx.patient.findUnique({ where: { userId } }))) {
+        continue;
+      }
+      await tx.patient.create({
+        data: { ...data, userId, dateOfBirth: new Date(dateOfBirth) },
+      });
     }
   });
   console.log(`Seeded ${branches.length} branches and ${users.length} users:`);

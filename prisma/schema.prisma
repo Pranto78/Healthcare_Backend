@@ -19,32 +19,37 @@ enum Role {
 }
 
 model Branch {
-  id        String   @id @default(uuid()) @db.Uuid
-  name      String   @unique
-  address   String
-  timezone  String   @default("Asia/Dhaka")
-  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
-  users     User[]
+  id           String        @id @default(uuid()) @db.Uuid
+  name         String        @unique
+  address      String
+  timezone     String        @default("Asia/Dhaka")
+  createdAt    DateTime      @default(now()) @map("created_at") @db.Timestamptz(3)
+  users        User[]
+  schedules    Schedule[]
+  appointments Appointment[]
 
   @@map("branches")
 }
 
 model User {
-  id                 String     @id @default(uuid()) @db.Uuid
+  id                 String         @id @default(uuid()) @db.Uuid
   /// Always lower case; the database checks it.
-  email              String     @unique
-  passwordHash       String     @map("password_hash")
-  fullName           String     @map("full_name")
+  email              String         @unique
+  passwordHash       String         @map("password_hash")
+  fullName           String         @map("full_name")
   phone              String?
   role               Role
-  active             Boolean    @default(true)
-  mustChangePassword Boolean    @default(false) @map("must_change_password")
-  branchId           String?    @map("branch_id") @db.Uuid
-  branch             Branch?    @relation(fields: [branchId], references: [id], onDelete: Restrict)
-  createdAt          DateTime   @default(now()) @map("created_at") @db.Timestamptz(3)
-  updatedAt          DateTime   @updatedAt @map("updated_at") @db.Timestamptz(3)
+  active             Boolean        @default(true)
+  mustChangePassword Boolean        @default(false) @map("must_change_password")
+  branchId           String?        @map("branch_id") @db.Uuid
+  branch             Branch?        @relation(fields: [branchId], references: [id], onDelete: Restrict)
+  createdAt          DateTime       @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt          DateTime       @updatedAt @map("updated_at") @db.Timestamptz(3)
   sessions           Session[]
   auditLogs          AuditLog[]
+  doctor             Doctor?
+  patient            Patient?
+  notifications      Notification[]
 
   @@index([role, fullName])
   @@map("users")
@@ -89,4 +94,183 @@ model RateLimit {
 
   @@index([expiresAt])
   @@map("rate_limits")
+}
+
+// ---------------------------------------------------------------- branding
+
+/// One row. Colours left out here come from the chosen preset.
+model SiteSettings {
+  id        Int      @id @default(1)
+  name      String
+  tagline   String
+  preset    String   @default("fresh-green")
+  colors    Json     @default("{}")
+  version   Int      @default(1)
+  updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  @@map("site_settings")
+}
+
+/// Only changed texts. The defaults live in the frontend.
+model SiteText {
+  key   String @id
+  value String
+
+  @@map("site_texts")
+}
+
+/// Images are kept here because the host has no permanent disk.
+model BrandAsset {
+  kind String @id
+  mime String
+  data Bytes
+  hash String
+
+  @@map("brand_assets")
+}
+
+// ------------------------------------------------------- patients, booking
+
+enum Sex {
+  FEMALE
+  MALE
+  OTHER
+}
+
+/// One medical record across all branches. A login is optional.
+model Patient {
+  id           String        @id @default(uuid()) @db.Uuid
+  number       Int           @unique @default(autoincrement())
+  userId       String?       @unique @map("user_id") @db.Uuid
+  user         User?         @relation(fields: [userId], references: [id], onDelete: Restrict)
+  fullName     String        @map("full_name")
+  /// Not unique: a family may share one phone.
+  phone        String
+  dateOfBirth  DateTime      @map("date_of_birth") @db.Date
+  sex          Sex
+  address      String?
+  version      Int           @default(1)
+  createdAt    DateTime      @default(now()) @map("created_at") @db.Timestamptz(3)
+  appointments Appointment[]
+
+  @@index([phone])
+  @@index([fullName])
+  @@map("patients")
+}
+
+model Doctor {
+  id           String        @id @default(uuid()) @db.Uuid
+  userId       String        @unique @map("user_id") @db.Uuid
+  user         User          @relation(fields: [userId], references: [id], onDelete: Restrict)
+  specialty    String        @default("General medicine")
+  /// In whole minor units (paisa).
+  feeMinor     Int           @default(0) @map("fee_minor")
+  schedules    Schedule[]
+  leaves       Leave[]
+  appointments Appointment[]
+
+  @@map("doctors")
+}
+
+/// Weekly working hours, as minutes after midnight in the branch's time zone.
+model Schedule {
+  id          String @id @default(uuid()) @db.Uuid
+  doctorId    String @map("doctor_id") @db.Uuid
+  doctor      Doctor @relation(fields: [doctorId], references: [id], onDelete: Restrict)
+  branchId    String @map("branch_id") @db.Uuid
+  branch      Branch @relation(fields: [branchId], references: [id], onDelete: Restrict)
+  /// 0 is Sunday.
+  weekday     Int
+  startMinute Int    @map("start_minute")
+  endMinute   Int    @map("end_minute")
+  slotMinutes Int    @map("slot_minutes")
+
+  @@map("schedules")
+}
+
+model Leave {
+  id       String   @id @default(uuid()) @db.Uuid
+  doctorId String   @map("doctor_id") @db.Uuid
+  doctor   Doctor   @relation(fields: [doctorId], references: [id], onDelete: Restrict)
+  startsAt DateTime @map("starts_at") @db.Timestamptz(3)
+  endsAt   DateTime @map("ends_at") @db.Timestamptz(3)
+  reason   String?
+
+  @@index([doctorId, endsAt])
+  @@map("leaves")
+}
+
+enum AppointmentStatus {
+  BOOKED
+  CHECKED_IN
+  IN_CONSULTATION
+  COMPLETED
+  SKIPPED
+  NO_SHOW
+  CANCELLED
+  NEEDS_RESCHEDULE
+}
+
+model Appointment {
+  id               String            @id @default(uuid()) @db.Uuid
+  patientId        String            @map("patient_id") @db.Uuid
+  patient          Patient           @relation(fields: [patientId], references: [id], onDelete: Restrict)
+  doctorId         String            @map("doctor_id") @db.Uuid
+  doctor           Doctor            @relation(fields: [doctorId], references: [id], onDelete: Restrict)
+  branchId         String            @map("branch_id") @db.Uuid
+  branch           Branch            @relation(fields: [branchId], references: [id], onDelete: Restrict)
+  startsAt         DateTime          @map("starts_at") @db.Timestamptz(3)
+  endsAt           DateTime          @map("ends_at") @db.Timestamptz(3)
+  /// Position of the slot in the doctor's day, starting at 1.
+  serial           Int
+  status           AppointmentStatus @default(BOOKED)
+  /// Set when a skipped patient comes back; they are then seen next.
+  returnedAt       DateTime?         @map("returned_at") @db.Timestamptz(3)
+  calledAt         DateTime?         @map("called_at") @db.Timestamptz(3)
+  completedAt      DateTime?         @map("completed_at") @db.Timestamptz(3)
+  almostNotifiedAt DateTime?         @map("almost_notified_at") @db.Timestamptz(3)
+  /// Consultation note. Only the doctor who wrote it may read it.
+  note             String?
+  version          Int               @default(1)
+  createdAt        DateTime          @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  @@index([doctorId, startsAt])
+  @@index([branchId, startsAt])
+  @@index([patientId, startsAt])
+  @@map("appointments")
+}
+
+// ---------------------------------------------------------------- messages
+
+model Notification {
+  id        String    @id @default(uuid()) @db.Uuid
+  userId    String    @map("user_id") @db.Uuid
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  title     String
+  body      String
+  link      String?
+  readAt    DateTime? @map("read_at") @db.Timestamptz(3)
+  createdAt DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  @@index([userId, createdAt])
+  @@map("notifications")
+}
+
+enum EmailStatus {
+  PENDING
+  SENT
+}
+
+/// Saved together with the action it reports, and sent afterwards.
+model EmailOutbox {
+  id        String      @id @default(uuid()) @db.Uuid
+  toEmail   String      @map("to_email")
+  subject   String
+  body      String
+  status    EmailStatus @default(PENDING)
+  createdAt DateTime    @default(now()) @map("created_at") @db.Timestamptz(3)
+  sentAt    DateTime?   @map("sent_at") @db.Timestamptz(3)
+
+  @@index([status, createdAt])
+  @@map("email_outbox")
 }

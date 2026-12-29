@@ -1,6 +1,7 @@
 import { type INestApplication, ValidationPipe } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
+import type { NestExpressApplication } from '@nestjs/platform-express';
 import cookieParser from 'cookie-parser';
 import type { NextFunction, Request, Response } from 'express';
 import helmet from 'helmet';
@@ -15,6 +16,10 @@ export function setupApp(app: INestApplication) {
   app.use(requestId);
   app.use(helmet({ frameguard: { action: 'deny' } }));
   app.use(cookieParser());
+  (app as NestExpressApplication).useBodyParser('raw', {
+    type: 'application/octet-stream',
+    limit: '512kb',
+  });
   // Answers hold personal data, so no browser or proxy may keep a copy.
   app.use('/api', (_req: Request, res: Response, next: NextFunction) => {
     res.setHeader('Cache-Control', 'no-store');

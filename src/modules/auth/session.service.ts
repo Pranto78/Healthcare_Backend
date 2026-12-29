@@ -70,7 +70,10 @@ export class SessionService {
     }
 
     const { user } = session;
-    if (now - session.lastSeenAt.getTime() > RENEW_AFTER) {
+    // A screen that refreshes by itself does not count as activity. Otherwise
+    // a forgotten open page would keep a staff session alive for ever.
+    const isActivity = req.headers['x-background'] === undefined;
+    if (isActivity && now - session.lastSeenAt.getTime() > RENEW_AFTER) {
       // updateMany: a logout at this moment may already have removed the row.
       const { count } = await this.prisma.session.updateMany({
         where: { id: session.id },

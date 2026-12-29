@@ -14,6 +14,8 @@ export default defineConfig([
       },
     },
     rules: {
+      // Does not see that a value is used inside a decorator.
+      'no-useless-assignment': 'off',
       // A forgotten await could let a request answer before its data is saved.
       '@typescript-eslint/no-floating-promises': 'error',
       '@typescript-eslint/no-misused-promises': 'error',

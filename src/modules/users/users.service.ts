@@ -85,6 +85,9 @@ export class UsersService {
           data: { ...data, passwordHash, mustChangePassword: true },
           select: PUBLIC_FIELDS,
         });
+        if (user.role === 'DOCTOR') {
+          await tx.doctor.create({ data: { userId: user.id } });
+        }
         await this.audit.record(tx, {
           actorId,
           action: 'USER_CREATED',
