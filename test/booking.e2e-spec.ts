@@ -588,6 +588,16 @@ describe('Booking and queue (e2e)', () => {
     });
   });
 
+  it("stores the exact moment, whatever the server's own time zone", async () => {
+    const { user } = await makeUser('PATIENT');
+    const createdAt = new Date('2026-12-29T00:00:00Z');
+    await prisma.user.update({ where: { id: user.id }, data: { createdAt } });
+    const [row] = await prisma.$queryRaw<{ seconds: number }[]>`
+      SELECT extract(epoch FROM created_at)::int AS seconds
+      FROM users WHERE id = ${user.id}::uuid`;
+    expect(row.seconds).toBe(createdAt.getTime() / 1000);
+  });
+
   it('counts the dashboard for the own branch only', async () => {
     const { doctor, doctorCookie, reception, branch } = await makeClinic();
     const other = await makeClinic();
